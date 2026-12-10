@@ -1,5 +1,6 @@
 # How Spark Explorer works
 
+
 Spark Explorer is a web application for watching and working with an MQTT broker. It shows every message on a live
 topic tree, decodes **Sparkplug B** payloads into readable metrics, keeps track of Sparkplug edge nodes and devices,
 charts numeric values over time, and lets you publish messages and send Sparkplug commands.
