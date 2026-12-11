@@ -351,8 +351,21 @@ public static class SparkplugCodec
         if (m.IsHistorical) w.WriteBool(5, true);
         if (m.IsTransient) w.WriteBool(6, true);
         if (m.IsNull) w.WriteBool(7, true);
+        if (m.MetaData != null) w.WriteMessage(8, mw => WriteMetaData(mw, m.MetaData));
         if (m.Properties != null) w.WriteMessage(9, pw => WritePropertySet(pw, m.Properties));
         if (m.Value != null && !m.IsNull) WriteValue(w, m.Value, 10, MetricKinds);
+    }
+
+    private static void WriteMetaData(ProtoWriter w, PbMetaData md)
+    {
+        if (md.IsMultiPart is { } mp) w.WriteBool(1, mp);
+        if (md.ContentType != null) w.WriteString(2, md.ContentType);
+        if (md.Size is { } size) w.WriteVarint(3, size);
+        if (md.Seq is { } seq) w.WriteVarint(4, seq);
+        if (md.FileName != null) w.WriteString(5, md.FileName);
+        if (md.FileType != null) w.WriteString(6, md.FileType);
+        if (md.Md5 != null) w.WriteString(7, md.Md5);
+        if (md.Description != null) w.WriteString(8, md.Description);
     }
 
     private static void WriteValue(ProtoWriter w, PbValue v, int firstField, K[] kinds)

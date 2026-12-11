@@ -1,16 +1,34 @@
 @inject ISnackbar Snackbar
 
 <div class="pub">
-    <MudTextField T="string" @bind-Value="_topic" Label="Topic" Placeholder="factory/line1/cmd" Variant="Variant.Outlined" Margin="Margin.Dense"
+    <MudTextField T="string" @bind-Value="_topic" Label="Topic" Placeholder="@(IsSparkplug ? "spBv1.0/group/NCMD/edge-node" : "factory/line1/cmd")"
+                  Variant="Variant.Outlined" Margin="Margin.Dense"
                   Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.KeyboardReturn"
                   OnAdornmentClick="UseSelected" AdornmentAriaLabel="Use selected topic" HelperText="The return icon fills in the topic selected on the left" />
-    <MudTextField T="string" @bind-Value="_payload" Label="Payload" Lines="7" Variant="Variant.Outlined" Class="mono"
-                  Placeholder="@(_encoding == "hex" ? "01 02 0a ff" : "{\"setpoint\": 42}")" />
+    @if (IsSparkplug)
+    {
+        <div class="toolbar">
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.PostAdd" OnClick="InsertExample">Example</MudButton>
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Download" OnClick="LoadSelected"
+                       Disabled="@(SelectedTopic == null)">Load selected message</MudButton>
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FactCheck" OnClick="Check">Check &amp; format</MudButton>
+        </div>
+    }
+    <MudTextField T="string" @bind-Value="_payload" Label="@(IsSparkplug ? "Sparkplug payload (JSON)" : "Payload")" Lines="@(IsSparkplug ? 16 : 7)"
+                  Variant="Variant.Outlined" Class="mono" Placeholder="@Placeholder" />
     <div class="toolbar">
-        <MudSelect T="string" @bind-Value="_encoding" Label="Format" Variant="Variant.Outlined" Margin="Margin.Dense" Class="f-small">
+        <MudSelect T="string" @bind-Value="_encoding" Label="Format" Variant="Variant.Outlined" Margin="Margin.Dense" Class="f-mid">
             <MudSelectItem Value="@("text")">Text</MudSelectItem>
             <MudSelectItem Value="@("hex")">Hex bytes</MudSelectItem>
+            <MudSelectItem Value="@("sparkplug")">Sparkplug B (JSON)</MudSelectItem>
         </MudSelect>
+        @if (IsSparkplug)
+        {
+            <MudSelect T="string" @bind-Value="_sendAs" Label="Send as" Variant="Variant.Outlined" Margin="Margin.Dense" Class="f-mid">
+                <MudSelectItem Value="@("protobuf")">Protobuf (Sparkplug B)</MudSelectItem>
+                <MudSelectItem Value="@("json")">Sparkplug JSON text</MudSelectItem>
+            </MudSelect>
+        }
         <MudSelect T="int" @bind-Value="_qos" Label="QoS" Variant="Variant.Outlined" Margin="Margin.Dense" Class="f-small">
             <MudSelectItem Value="0">0</MudSelectItem>
             <MudSelectItem Value="1">1</MudSelectItem>
@@ -24,6 +42,17 @@
     {
         <MudAlert Severity="Severity.Info" Dense="true">Connect to a broker to publish.</MudAlert>
     }
+    @if (IsSparkplug)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            Each metric has a <code>name</code> and/or <code>alias</code>, a <code>dataType</code> (such as Int32, Double, Boolean, String,
+            DateTime, DoubleArray, DataSet or Template) and a <code>value</code>; <code>timestamp</code>, <code>properties</code>,
+            <code>metadata</code>, <code>isHistorical</code>, <code>isTransient</code> and <code>isNull</code> are optional.
+            Timestamps are milliseconds since 1970, ISO 8601 text or <code>"now"</code>; a payload without a timestamp gets the current time.
+            Bytes and File values are base64 text. <b>Protobuf</b> sends the binary Sparkplug B encoding that Sparkplug devices and hosts expect;
+            <b>Sparkplug JSON text</b> sends the checked JSON itself.
+        </MudText>
+    }
     <MudText Typo="Typo.body2" Class="mud-text-secondary">
         To send a Sparkplug Rebirth request, open the Sparkplug nodes tab and use Rebirth on an edge node.
     </MudText>
@@ -36,12 +65,80 @@
     private string _topic = "";
     private string _payload = "";
     private string _encoding = "text";
+    private string _sendAs = "protobuf";
     private int _qos;
     private bool _retain;
+
+    private bool IsSparkplug => _encoding == "sparkplug";
+
+    private string Placeholder => _encoding switch
+    {
+        "hex" => "01 02 0a ff",
+        "sparkplug" => "{ \"timestamp\": \"now\", \"metrics\": [ { \"name\": \"Setpoint\", \"dataType\": \"Double\", \"value\": 42 } ] }",
+        _ => "{\"setpoint\": 42}",
+    };
 
     private void UseSelected()
     {
         if (SelectedTopic != null) _topic = SelectedTopic;
+    }
+
+    private void InsertExample()
+    {
+        if (!string.IsNullOrWhiteSpace(_payload) && _payload != SparkplugJson.Example())
+            Snackbar.Add("Replaced the payload with an example.", Severity.Info);
+        _payload = SparkplugJson.Example();
+    }
+
+    /// <summary>Fills the editor with the latest message on the selected topic, as Sparkplug JSON.</summary>
+    private void LoadSelected()
+    {
+        if (SelectedTopic == null || !Session.Topics.TryGetValue(SelectedTopic, out var t) || t.History.Count == 0)
+        {
+            Snackbar.Add("Select a topic with a message first.", Severity.Warning);
+            return;
+        }
+        var msg = t.History[0];
+        var (decoded, error) = Session.DecodeOnDemand(t.Topic, msg);
+        if (decoded == null)
+        {
+            Snackbar.Add($"The latest message on {t.Topic} is not a Sparkplug B payload ({error}).", Severity.Warning);
+            return;
+        }
+        try
+        {
+            _payload = SparkplugJson.FromMessage(msg.Payload, decoded, timestampNow: true);
+            _topic = t.Topic;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Could not convert this message to JSON: " + ex.Message, Severity.Error);
+        }
+    }
+
+    private void Check()
+    {
+        if (TryParseSparkplug(out var p))
+        {
+            _payload = SparkplugJson.Format(p);
+            Snackbar.Add($"Valid Sparkplug payload with {p.Metrics.Count} metric{(p.Metrics.Count == 1 ? "" : "s")}, {SparkplugCodec.Encode(p).Length} bytes as protobuf.", Severity.Success);
+        }
+    }
+
+    private bool TryParseSparkplug(out PbPayload payload)
+    {
+        payload = default!;
+        if (string.IsNullOrWhiteSpace(_payload)) { Snackbar.Add("Enter a Sparkplug payload, or press Example to start from one.", Severity.Warning); return false; }
+        try
+        {
+            payload = SparkplugJson.Parse(_payload);
+            return true;
+        }
+        catch (SparkplugJson.FormatError ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            return false;
+        }
     }
 
     private async Task Send()
@@ -56,6 +153,13 @@
             var hex = System.Text.RegularExpressions.Regex.Replace(_payload ?? "", @"0x|[\s:,\-]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             try { data = Convert.FromHexString(hex); }
             catch (FormatException) { Snackbar.Add("Hex payload must contain pairs of hex digits, for example 01 0a ff.", Severity.Warning); return; }
+        }
+        else if (IsSparkplug)
+        {
+            if (!TryParseSparkplug(out var p)) return;
+            data = _sendAs == "json"
+                ? Encoding.UTF8.GetBytes(SparkplugJson.ToNode(p).ToJsonString(Fmt.CompactOptions))
+                : SparkplugCodec.Encode(p);
         }
         else data = Encoding.UTF8.GetBytes(_payload ?? "");
 

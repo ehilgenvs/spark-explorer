@@ -70,7 +70,7 @@ The connection reconnects automatically every 3 seconds if it drops, and resubsc
   - Aliases from birth certificates are resolved, so DATA messages show metric names and correct signed or unsigned types.
   - Handles every datatype, including arrays, DataSet, Template, DateTime and metric properties.
 - **Sparkplug nodes tab:** groups, edge nodes and devices with online/offline state, sequence numbers and current metric values. Also shows STATE messages from host applications. A **Rebirth** button sends an NCMD `Node Control/Rebirth`.
-- **Publish tab:** text or hex payloads with QoS and retain. **Clear retained** removes a retained message from the selected topic.
+- **Publish tab:** text, hex or Sparkplug B payloads (written as Sparkplug JSON, sent as protobuf or as JSON text) with QoS and retain. **Clear retained** removes a retained message from the selected topic.
 - **Light and dark theme:** follows your system setting; switch with the icon in the app bar.
 
 ## Charts
