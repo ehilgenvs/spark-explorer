@@ -525,6 +525,31 @@ Enter a topic and payload, choose the payload format, QoS (0, 1 or 2) and whethe
 
 - **Text.** The payload is sent as UTF-8.
 - **Hex bytes.** Pairs of hex digits, for example `01 0a ff`. Spaces, colons, commas, dashes and `0x` prefixes are ignored.
+- **Sparkplug B (JSON).** You write a Sparkplug payload as JSON (the layout Eclipse Tahu uses), and **Send as** picks
+  what goes on the wire: **Protobuf (Sparkplug B)**, the binary encoding Sparkplug devices and hosts expect, or
+  **Sparkplug JSON text**, the checked JSON itself. **Example** inserts a starting payload, **Load selected message**
+  fills in the latest Sparkplug message on the selected topic (and its topic) so you can edit and republish it, and
+  **Check & format** validates the JSON and shows the encoded size.
+
+```json
+{
+  "timestamp": "now",
+  "seq": 0,
+  "metrics": [
+    { "name": "Temperature", "alias": 1, "dataType": "Double", "value": 21.5,
+      "properties": { "engUnit": { "type": "String", "value": "°C" } } },
+    { "name": "Setpoints", "dataType": "Int32Array", "value": [10, 20, 30] }
+  ]
+}
+```
+
+Each metric needs a `name` or an `alias`, and a `dataType` (a name such as `Int32`, `UInt64`, `Double`, `Boolean`,
+`String`, `DateTime`, `Bytes`, `DoubleArray`, `DataSet` or `Template`; without one, booleans, strings, whole numbers and
+decimals become Boolean, String, Int64 and Double). Optional fields are `timestamp`, `properties`, `metadata`,
+`isHistorical`, `isTransient` and `isNull`. Timestamps are milliseconds since 1970, ISO 8601 text or `"now"`; a payload
+without a timestamp gets the current time. Bytes and File values are base64 text, array types are JSON arrays, DataSets
+are `{ "columnNames", "types", "rows" }` and Templates `{ "templateRef", "version", "isDefinition", "metrics",
+"parameters" }`. Properties may be written in short form (`"engUnit": "°C"`), with the type inferred.
 
 The return icon in the topic field fills in the topic currently selected in the tree. Topics with the wildcards `#` or
 `+` can't be published to. A notification confirms success or shows the broker's error.
